@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>완벽한 원 그리기</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: #f5f0e8;
+    font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif;
+    user-select: none;
+    background-image:
+      linear-gradient(rgba(180,160,120,0.15) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180,160,120,0.15) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  #canvas {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    cursor: crosshair; touch-action: none;
+  }
+  #ui {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  #header { margin-top: 28px; text-align: center; }
+  #title { font-size: 22px; font-weight: 700; color: #3a2e1e; letter-spacing: -0.5px; }
+  #subtitle { font-size: 14px; color: #8a7a60; margin-top: 4px; }
+
+  #result-panel {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255,252,245,0.97);
+    border: 1.5px solid #c8b99a;
+    border-radius: 20px;
+    padding: 28px 36px;
+    text-align: center;
+    display: none;
+    pointer-events: all;
+    width: 340px;
+    box-shadow: 0 8px 40px rgba(100,80,40,0.12);
+  }
+  #result-panel.show { display: block; }
+
+  #grade { font-size: 52px; line-height: 1; margin-bottom: 6px; }
+  #score-label { font-size: 12px; color: #8a7a60; margin-bottom: 2px; }
+  #score-val { font-size: 44px; font-weight: 800; color: #3a2e1e; letter-spacing: -2px; }
+  #score-unit { font-size: 18px; color: #8a7a60; font-weight: 400; }
+  #comment { margin-top: 8px; font-size: 14px; color: #5a4a30; font-weight: 500; }
+
+  .detail-table {
+    width: 100%; border-collapse: collapse;
+    margin-top: 16px; font-size: 13px;
+  }
+  .detail-table th {
+    background: #ede8de; color: #7a6a50;
+    font-weight: 600; padding: 6px 10px;
+    text-align: left; font-size: 11px;
+  }
+  .detail-table td {
+    padding: 6px 10px; color: #3a2e1e;
+    border-bottom: 0.5px solid #e0d8cc;
+    text-align: right;
+  }
+  .detail-table td:first-child { text-align: left; color: #6a5a40; }
+  .detail-table tr:last-child td { border-bottom: none; }
+
+  #retry-btn {
+    margin-top: 18px;
+    background: #3a2e1e; color: #f5f0e8;
+    border: none; border-radius: 12px;
+    padding: 10px 32px;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer; pointer-events: all;
+    transition: background 0.15s, transform 0.1s;
+    font-family: inherit;
+  }
+  #retry-btn:hover { background: #5a4a30; }
+  #retry-btn:active { transform: scale(0.97); }
+
+  #hint {
+    position: absolute; bottom: 40px;
+    font-size: 14px; color: #a09070;
+    text-align: center; pointer-events: none;
+    transition: opacity 0.4s;
+  }
+
+  /* 최고 점수 패널 */
+  #leaderboard {
+    position: absolute; top: 50%; right: 32px;
+    transform: translateY(-50%);
+    background: rgba(255,252,245,0.95);
+    border: 1.5px solid #c8b99a;
+    border-radius: 16px;
+    padding: 16px 20px;
+    pointer-events: none;
+    width: 220px;
+  }
+  #lb-title {
+    font-size: 13px; font-weight: 700; color: #3a2e1e;
+    margin-bottom: 10px; text-align: center;
+    border-bottom: 0.5px solid #ddd4c0;
+    padding-bottom: 8px;
+  }
+  .lb-table {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+  }
+  .lb-table th {
+    color: #a09070; font-weight: 600; font-size: 10px;
+    padding: 4px 6px; text-align: left;
+    border-bottom: 0.5px solid #e0d8cc;
+  }
+  .lb-table th:last-child { text-align: right; }
+  .lb-table td {
+    padding: 5px 6px; color: #3a2e1e;
+    border-bottom: 0.5px solid #ede8de;
+  }
+  .lb-table td:last-child { text-align: right; font-weight: 600; }
+  .lb-table tr:last-child td { border-bottom: none; }
+  .lb-table tr.top1 td { color: #b8860b; font-weight: 700; }
+  .lb-table tr.top2 td { color: #7a7a7a; }
+  .lb-table tr.top3 td { color: #a0522d; }
+  .rank-medal { font-size: 13px; }
+
+  #attempt-count {
+    position: absolute; top: 28px; left: 40px;
+    pointer-events: none;
+  }
+  #attempt-label { font-size: 11px; color: #a09070; }
+  #attempt-val { font-size: 18px; font-weight: 700; color: #3a2e1e; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <div id="header">
+    <div id="title">완벽한 원 그리기</div>
+    <div id="subtitle">손으로 원을 그려보세요</div>
+  </div>
+  <div id="hint">화면 어디서든 드래그하여 원을 그리세요</div>
+</div>
+
+<div id="attempt-count">
+  <div id="attempt-label">도전</div>
+  <div id="attempt-val">0회</div>
+</div>
+
+<div id="leaderboard">
+  <div id="lb-title">🏆 최고 기록 TOP 10</div>
+  <table class="lb-table">
+    <thead><tr><th>순위</th><th>점수</th><th>등급</th></tr></thead>
+    <tbody id="lb-body">
+      <tr><td colspan="3" style="text-align:center;color:#b0a090;padding:12px 0;font-size:11px;">아직 기록이 없어요</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div id="result-panel">
+  <div id="grade"></div>
+  <div id="score-label">완벽도</div>
+  <div><span id="score-val"></span><span id="score-unit">%</span></div>
+  <div id="comment"></div>
+
+  <table class="detail-table">
+    <thead>
+      <tr><th>항목</th><th>수치</th><th>기여</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>반지름 일관성</td>
+        <td id="d-radius">—</td>
+        <td id="d-radius-score">—</td>
+      </tr>
+      <tr>
+        <td>닫힘 정도</td>
+        <td id="d-close">—</td>
+        <td id="d-close-score">—</td>
+      </tr>
+      <tr>
+        <td>각도 커버리지</td>
+        <td id="d-coverage">—</td>
+        <td id="d-coverage-score">—</td>
+      </tr>
+      <tr>
+        <td>점 수집 수</td>
+        <td id="d-points" colspan="2">—</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <button id="retry-btn">다시 그리기</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+let drawing = false, points = [], attempts = 0;
+let scores = []; // top 10
+
+function getPos(e) {
+  if (e.touches) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  return { x: e.clientX, y: e.clientY };
+}
+
+function startDraw(e) {
+  if (document.getElementById('result-panel').classList.contains('show')) return;
+  drawing = true; points = [];
+  points.push(getPos(e));
+  ctx.clearRect(0, 0, W, H);
+  document.getElementById('hint').style.opacity = '0';
+}
+
+function moveDraw(e) {
+  if (!drawing) return;
+  e.preventDefault();
+  points.push(getPos(e));
+  ctx.clearRect(0, 0, W, H);
+  if (points.length < 2) return;
+  ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.strokeStyle = '#3a2e1e'; ctx.lineWidth = 3;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+}
+
+function endDraw() {
+  if (!drawing) return;
+  drawing = false;
+  if (points.length < 20) { ctx.clearRect(0, 0, W, H); document.getElementById('hint').style.opacity = '1'; return; }
+  attempts++;
+  document.getElementById('attempt-val').textContent = attempts + '회';
+  analyzeCircle();
+}
+
+function analyzeCircle() {
+  // 1) 중심 추정 (단순 평균 → 반복 최적화로 보정)
+  let cx = 0, cy = 0;
+  for (const p of points) { cx += p.x; cy += p.y; }
+  cx /= points.length; cy /= points.length;
+
+  // Least-squares circle fit (Kåsa method)
+  let Sxx=0,Syy=0,Sxy=0,Sx=0,Sy=0,Sxxx=0,Syyy=0,Sxyy=0,Sxxy=0,n=points.length;
+  for (const p of points) {
+    const x=p.x, y=p.y;
+    Sxx+=x*x; Syy+=y*y; Sxy+=x*y; Sx+=x; Sy+=y;
+    Sxxx+=x*x*x; Syyy+=y*y*y; Sxyy+=x*y*y; Sxxy+=x*x*y;
+  }
+  const A=2*(Sx*Sx-n*Sxx), B=2*(Sx*Sy-n*Sxy), C=2*(Sy*Sy-n*Syy);
+  const D=Sx*(Sxx+Syy)-n*(Sxxx+Sxyy), E=Sy*(Sxx+Syy)-n*(Syyy+Sxxy);
+  const det=A*C-B*B;
+  if (Math.abs(det) > 1e-6) {
+    cx = (D*C-B*E)/det;
+    cy = (A*E-B*D)/det;
+  }
+
+  const radii = points.map(p => Math.hypot(p.x - cx, p.y - cy));
+  const avgR = radii.reduce((a, b) => a + b, 0) / radii.length;
+
+  // 2) 반지름 일관성: CV(변동계수) 기반, 지수 감쇠로 엄격하게
+  const stdDev = Math.sqrt(radii.map(r => (r - avgR) ** 2).reduce((a, b) => a + b, 0) / radii.length);
+  const cv = stdDev / avgR; // 0에 가까울수록 완벽
+  // 95점 받으려면 CV < 0.015 (1.5%), 100점은 CV < 0.005
+  const radiusScore = Math.max(0, 100 * Math.exp(-cv * 28));
+
+  // 3) 닫힘 정도: 시작~끝 거리 / 반지름, 엄격 지수 감쇠
+  const closeDist = Math.hypot(points[0].x - points[points.length-1].x, points[0].y - points[points.length-1].y);
+  const closeRatio = closeDist / avgR;
+  // 95점: closeRatio < 0.05, 100점: 거의 0
+  const closeScore = Math.max(0, 100 * Math.exp(-closeRatio * 18));
+
+  // 4) 각도 커버리지: 360° 고르게 채웠는지
+  const angles = points.map(p => Math.atan2(p.y - cy, p.x - cx)).sort((a, b) => a - b);
+  let maxGap = 0;
+  for (let i = 1; i < angles.length; i++) maxGap = Math.max(maxGap, angles[i] - angles[i-1]);
+  maxGap = Math.max(maxGap, angles[0] + Math.PI * 2 - angles[angles.length-1]);
+  const gapRatio = maxGap / (Math.PI * 2);
+  const coverageScore = Math.max(0, 100 * Math.exp(-gapRatio * 30));
+
+  // 5) 타원 왜곡 페널티: 장축/단축 비율 측정
+  // 주성분분석(PCA)으로 장/단축 추정
+  let mxx=0, myy=0, mxy=0;
+  for (const p of points) {
+    const dx=p.x-cx, dy=p.y-cy;
+    mxx+=dx*dx; myy+=dy*dy; mxy+=dx*dy;
+  }
+  mxx/=n; myy/=n; mxy/=n;
+  const trace=mxx+myy, discr=Math.sqrt(Math.max(0,(mxx-myy)**2+4*mxy*mxy));
+  const lambda1=Math.sqrt(Math.max(0,(trace+discr)/2));
+  const lambda2=Math.sqrt(Math.max(0,(trace-discr)/2));
+  const aspectRatio = lambda2 > 0.001 ? lambda1/lambda2 : 99;
+  // 완벽한 원: aspectRatio=1. 95점: ratio<1.03
+  const ellipseScore = Math.max(0, 100 * Math.exp(-(aspectRatio - 1) * 25));
+
+  // 6) 속도 일관성: 점 간 간격 분산 (너무 부분적으로 빠르게/느리게 그리면 감점)
+  const dists = [];
+  for (let i = 1; i < points.length; i++)
+    dists.push(Math.hypot(points[i].x-points[i-1].x, points[i].y-points[i-1].y));
+  const avgD = dists.reduce((a,b)=>a+b,0)/dists.length;
+  const stdD = Math.sqrt(dists.map(d=>(d-avgD)**2).reduce((a,b)=>a+b,0)/dists.length);
+  const speedCV = avgD > 0 ? stdD/avgD : 1;
+  const speedScore = Math.max(0, 100 * Math.exp(-speedCV * 2.5));
+
+  // 최종 점수: 가중 합산 후 엄격한 비선형 스케일링
+  const rawScore = (
+    radiusScore  * 0.35 +
+    ellipseScore * 0.25 +
+    closeScore   * 0.18 +
+    coverageScore* 0.12 +
+    speedScore   * 0.10
+  );
+  // 고점수 구간 더 엄격하게: 지수 압축
+  const scaled = rawScore >= 90
+    ? 90 + (rawScore - 90) * 0.45
+    : rawScore >= 70
+    ? 70 + (rawScore - 70) * 0.85
+    : rawScore;
+  const total = Math.min(100, Math.max(0, Math.round(scaled)));
+
+  // draw overlay
+  ctx.clearRect(0, 0, W, H);
+  ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.strokeStyle = 'rgba(58,46,30,0.22)'; ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+
+  const col = total >= 95 ? '#2a9d4e' : total >= 80 ? '#2a7abf' : total >= 65 ? '#c07a20' : '#bf4a30';
+  ctx.beginPath(); ctx.arc(cx, cy, avgR, 0, Math.PI * 2);
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = col; ctx.fill();
+
+  // update scores list
+  scores.push(total);
+  scores.sort((a, b) => b - a);
+  if (scores.length > 10) scores.length = 10;
+  updateLeaderboard();
+
+  const { grade, comment } = getGrade(total);
+  document.getElementById('grade').textContent = grade;
+  document.getElementById('score-val').textContent = total;
+  document.getElementById('comment').textContent = comment;
+
+  document.getElementById('d-radius').textContent = (cv * 100).toFixed(2) + '% CV';
+  document.getElementById('d-radius-score').textContent = Math.round(radiusScore) + '점';
+  document.getElementById('d-close').textContent = (closeRatio * 100).toFixed(1) + '% / R';
+  document.getElementById('d-close-score').textContent = Math.round(closeScore) + '점';
+  document.getElementById('d-coverage').textContent = (360 * (1 - gapRatio)).toFixed(0) + '°';
+  document.getElementById('d-coverage-score').textContent = Math.round(coverageScore) + '점';
+  document.getElementById('d-points').textContent = points.length + '개 (타원비 ' + aspectRatio.toFixed(3) + ')';
+
+  document.getElementById('result-panel').classList.add('show');
+}
+
+function updateLeaderboard() {
+  const medals = ['🥇','🥈','🥉'];
+  const rankClass = ['top1','top2','top3'];
+  const tbody = document.getElementById('lb-body');
+  tbody.innerHTML = scores.map((s, i) => {
+    const rank = i < 3 ? `<span class="rank-medal">${medals[i]}</span>` : `${i+1}위`;
+    const { grade } = getGrade(s);
+    const cls = i < 3 ? rankClass[i] : '';
+    return `<tr class="${cls}"><td>${rank}</td><td>${s}%</td><td>${grade}</td></tr>`;
+  }).join('');
+}
+
+function getGrade(s) {
+  if (s >= 99) return { grade: '🏆', comment: '믿을 수 없어요! 거의 완벽한 원입니다!' };
+  if (s >= 95) return { grade: '🥇', comment: '놀라운 실력이에요! 거의 완벽해요!' };
+  if (s >= 90) return { grade: '🌟', comment: '정말 훌륭해요! 아주 능숙한 솜씨네요.' };
+  if (s >= 80) return { grade: '👏', comment: '잘 그리셨어요! 꽤 둥근 원이에요.' };
+  if (s >= 65) return { grade: '🙂', comment: '괜찮은 원이에요. 조금 더 연습해보세요!' };
+  if (s >= 50) return { grade: '😅', comment: '원의 기초는 갖췄어요. 계속 도전!' };
+  return { grade: '💪', comment: '처음엔 다 어렵죠! 다시 도전해보세요.' };
+}
+
+document.getElementById('retry-btn').addEventListener('click', () => {
+  document.getElementById('result-panel').classList.remove('show');
+  ctx.clearRect(0, 0, W, H); points = [];
+  document.getElementById('hint').style.opacity = '1';
+});
+
+canvas.addEventListener('mousedown', startDraw);
+canvas.addEventListener('mousemove', moveDraw);
+canvas.addEventListener('mouseup', endDraw);
+canvas.addEventListener('mouseleave', endDraw);
+canvas.addEventListener('touchstart', startDraw, { passive: true });
+canvas.addEventListener('touchmove', moveDraw, { passive: false });
+canvas.addEventListener('touchend', endDraw);
+</script>
+</body>
+</html>
